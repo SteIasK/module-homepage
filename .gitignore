@@ -1,0 +1,13 @@
+# 构建依赖
+node_modules/
+
+# 构建产物日志
+npm-debug.log*
+
+# Obsidian 运行时文件（本机数据，不属于仓库）
+data.json
+cache.json
+
+# 系统文件
+.DS_Store
+Thumbs.db
