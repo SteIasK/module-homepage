@@ -103,10 +103,11 @@ export const statsWidget: WidgetModule = {
 		}
 
 		void render();
-		const unsub = ctx.store.on('settings', () => void render());
-		return { destroy() { unsub(); }, getHighlight: (wide) =>
+		return {
+			getHighlight: (wide) =>
 				wide
 					? `笔记 ${hlNotes} · 使用 ${hlUsageDays} 天 · 本周待办 ${hlWeekDone}`
-					: `笔记 ${hlNotes} · 本周待办 ${hlWeekDone}` };
+					: `笔记 ${hlNotes} · 本周待办 ${hlWeekDone}`,
+		};
 	},
 };

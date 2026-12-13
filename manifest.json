@@ -1,9 +1,10 @@
 {
 	"id": "module-homepage",
 	"name": "Module Homepage",
-	"version": "0.1.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.5.0",
 	"description": "简洁大方、可设为默认新标签页的模块化主页：时钟日历、搜索、快捷操作、备忘录、待办、统计图表、热力图、外部 API 卡片。",
 	"author": "SteIasK",
+	"authorUrl": "https://github.com/SteIasK",
 	"isDesktopOnly": false
 }

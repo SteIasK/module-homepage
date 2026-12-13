@@ -56,7 +56,8 @@ export const pomodoroWidget: WidgetModule = {
 			// 只保留最近 60 天
 			const keys = Object.keys(log).sort();
 			while (keys.length > 60) delete log[keys.shift()!];
-			void ctx.plugin.saveSettings();
+			// 静默持久化，避免触发 settings 广播导致整个主页重建并中断休息计时
+			void ctx.plugin.saveSettings(true);
 		}
 
 		let hlToday = 0;

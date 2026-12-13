@@ -1,6 +1,6 @@
 /** 搜索模块：文件模糊搜索 + 引擎下拉菜单（连体式搜索栏，避免风格割裂与遮挡） */
 import { prepareFuzzySearch, setIcon, TFile } from 'obsidian';
-import { el } from '../lib/dom';
+import { el, debounce } from '../lib/dom';
 import type { WidgetModule, WidgetInstance } from '../core/widget-types';
 
 export const searchWidget: WidgetModule = {
@@ -130,7 +130,11 @@ export const searchWidget: WidgetModule = {
 			renderResults([]);
 		}
 
-		input.addEventListener('input', () => runSearch());
+		const debouncedSearch = debounce(() => runSearch(), 80);
+		input.addEventListener('input', () => {
+			if (!input.value.trim()) renderResults([]);
+			else debouncedSearch();
+		});
 		input.addEventListener('focus', () => runSearch());
 		input.addEventListener('keydown', (e: KeyboardEvent) => {
 			if (e.key === 'ArrowDown' && current.length) {

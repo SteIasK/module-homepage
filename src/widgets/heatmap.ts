@@ -22,14 +22,18 @@ export const heatmapWidget: WidgetModule = {
 
 		let hlToday = 0;
 		let hlWeeks = s.heatmapWeeks;
+		let lastWidth = -1;
 
 		function render(): void {
+			const cw = container.clientWidth;
+			if (cw <= 0) return;
+			lastWidth = cw;
 			grid.empty();
 			legend.empty();
 			months.empty();
 
 			// 自适应：按容器宽度计算格子尺寸（12-22px）与周数（尊重设置的下限，上限 52 周）
-			const width = Math.max(120, container.clientWidth - 2);
+			const width = Math.max(120, cw - 2);
 			let cell = Math.floor((width + 3) / Math.max(4, s.heatmapWeeks)) - 3;
 			cell = Math.max(12, Math.min(22, cell));
 			const weeks = Math.max(Math.min(52, s.heatmapWeeks), Math.min(52, Math.floor((width + 3) / (cell + 3))));
@@ -46,6 +50,7 @@ export const heatmapWidget: WidgetModule = {
 				buckets.set(key, (buckets.get(key) ?? 0) + 1);
 			}
 
+			const todayStr = todayKey();
 			const cells: Array<{ key: string; count: number; ts: number; month: number }> = [];
 			let max = 0;
 			for (let i = 0; i < weeks * 7; i++) {
@@ -54,7 +59,7 @@ export const heatmapWidget: WidgetModule = {
 				const ts = d.getTime();
 				const key = dateKeyOf(ts);
 				const count = buckets.get(key) ?? 0;
-				if (key === todayKey()) hlToday = count;
+				if (key === todayStr) hlToday = count;
 				if (count > max) max = count;
 				cells.push({ key, count, ts, month: d.getMonth() });
 			}
@@ -82,7 +87,7 @@ export const heatmapWidget: WidgetModule = {
 			for (const cellInfo of cells) {
 				const c = el('span', `nh-heatmap-cell lv-${levelOf(cellInfo.count)}`, grid);
 				const dt = new Date(cellInfo.ts);
-				c.title = `${dt.getMonth() + 1}月${dt.getDate()}日：${cellInfo.count} 个文件` + (cellInfo.key === todayKey() ? '（今天）' : '');
+				c.title = `${dt.getMonth() + 1}月${dt.getDate()}日：${cellInfo.count} 个文件` + (cellInfo.key === todayStr ? '（今天）' : '');
 			}
 
 			const min = el('span', '', legend);
@@ -94,9 +99,11 @@ export const heatmapWidget: WidgetModule = {
 
 		render();
 
-		// 容器尺寸变化时重算（半宽↔全宽、窗口缩放）
+		// 容器尺寸变化时重算（半宽↔全宽、窗口缩放）；宽度未明显变化或折叠隐藏时跳过
 		let raf = 0;
 		const ro = new ResizeObserver(() => {
+			const cw = container.clientWidth;
+			if (cw <= 0 || Math.abs(cw - lastWidth) < 4) return;
 			if (raf) return;
 			raf = requestAnimationFrame(() => {
 				raf = 0;
@@ -105,12 +112,10 @@ export const heatmapWidget: WidgetModule = {
 		});
 		ro.observe(container);
 
-		const unsub = ctx.store.on('settings', render);
 		return {
 			destroy() {
 				ro.disconnect();
 				if (raf) cancelAnimationFrame(raf);
-				unsub();
 			},
 			getHighlight: () => `近 ${hlWeeks} 周 · 今日 ${hlToday} 个文件`,
 		};

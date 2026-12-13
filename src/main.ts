@@ -40,6 +40,7 @@ export class ModuleHomepagePlugin extends Plugin {
 
 	onunload(): void {
 		this.emptyState.deactivate();
+		void this.apiCache?.flush();
 	}
 
 	async loadSettings(): Promise<void> {
@@ -85,9 +86,9 @@ export class ModuleHomepagePlugin extends Plugin {
 		}
 	}
 
-	async saveSettings(): Promise<void> {
+	async saveSettings(silent = false): Promise<void> {
 		await this.saveData(this.settings);
-		this.store.emit('settings');
+		if (!silent) this.store.emit('settings');
 	}
 
 	openHomepage(): void {

@@ -67,6 +67,8 @@ export function buildWeatherUrl(lat: number, lon: number): string {
 
 export class ApiCache {
 	private entries = new Map<string, CacheEntry>();
+	private saveTimer: number | null = null;
+	private dirty = false;
 
 	constructor(
 		private app: any,
@@ -84,6 +86,11 @@ export class ApiCache {
 	}
 
 	async save(): Promise<void> {
+		this.dirty = false;
+		if (this.saveTimer !== null) {
+			window.clearTimeout(this.saveTimer);
+			this.saveTimer = null;
+		}
 		try {
 			const obj: Record<string, CacheEntry> = {};
 			this.entries.forEach((v, k) => (obj[k] = v));
@@ -91,6 +98,10 @@ export class ApiCache {
 		} catch (e) {
 			console.warn('[module-homepage] cache save failed:', e);
 		}
+	}
+
+	async flush(): Promise<void> {
+		if (this.dirty) await this.save();
 	}
 
 	get(key: string, maxAgeMinutes: number): unknown | undefined {
@@ -109,7 +120,12 @@ export class ApiCache {
 
 	set(key: string, data: unknown): void {
 		this.entries.set(key, { at: Date.now(), data });
-		void this.save();
+		this.dirty = true;
+		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => {
+			this.saveTimer = null;
+			void this.save();
+		}, 300);
 	}
 
 	private filepath(): string {

@@ -169,6 +169,14 @@ export class DashboardRoot {
 			highlight.textContent = collapsed ? (widget?.getHighlight?.(wide) ?? '') : '';
 		};
 		apply();
+		// 异步加载数据的卡片（统计、待办、天气等）在首帧后补刷一次折叠摘要
+		if (collapsed && widget?.getHighlight) {
+			window.setTimeout(() => {
+				if (host.isConnected && collapsed) {
+					highlight.textContent = widget.getHighlight?.(wide) ?? '';
+				}
+			}, 350);
+		}
 
 		head.addEventListener('click', (e: MouseEvent) => {
 			const t = e.target as HTMLElement;

@@ -412,7 +412,11 @@ var searchWidget = {
       input.value = "";
       renderResults([]);
     }
-    input.addEventListener("input", () => runSearch());
+    const debouncedSearch = debounce(() => runSearch(), 80);
+    input.addEventListener("input", () => {
+      if (!input.value.trim()) renderResults([]);
+      else debouncedSearch();
+    });
     input.addEventListener("focus", () => runSearch());
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" && current.length) {
@@ -947,10 +951,9 @@ var statsWidget = {
       barChart(barHost, todoValues, { tooltips: todoTips, height: 90 });
     }
     void render();
-    const unsub = ctx.store.on("settings", () => void render());
-    return { destroy() {
-      unsub();
-    }, getHighlight: (wide) => wide ? `笔记 ${hlNotes} · 使用 ${hlUsageDays} 天 · 本周待办 ${hlWeekDone}` : `笔记 ${hlNotes} · 本周待办 ${hlWeekDone}` };
+    return {
+      getHighlight: (wide) => wide ? `笔记 ${hlNotes} · 使用 ${hlUsageDays} 天 · 本周待办 ${hlWeekDone}` : `笔记 ${hlNotes} · 本周待办 ${hlWeekDone}`
+    };
   }
 };
 
@@ -1166,12 +1169,16 @@ var heatmapWidget = {
     const legend = el("div", "nh-heatmap-legend", body);
     let hlToday = 0;
     let hlWeeks = s.heatmapWeeks;
+    let lastWidth = -1;
     function render() {
       var _a, _b;
+      const cw = container.clientWidth;
+      if (cw <= 0) return;
+      lastWidth = cw;
       grid.empty();
       legend.empty();
       months.empty();
-      const width = Math.max(120, container.clientWidth - 2);
+      const width = Math.max(120, cw - 2);
       let cell = Math.floor((width + 3) / Math.max(4, s.heatmapWeeks)) - 3;
       cell = Math.max(12, Math.min(22, cell));
       const weeks = Math.max(Math.min(52, s.heatmapWeeks), Math.min(52, Math.floor((width + 3) / (cell + 3))));
@@ -1185,6 +1192,7 @@ var heatmapWidget = {
         const key = dateKeyOf(ts);
         buckets.set(key, ((_a = buckets.get(key)) != null ? _a : 0) + 1);
       }
+      const todayStr = todayKey();
       const cells = [];
       let max = 0;
       for (let i = 0; i < weeks * 7; i++) {
@@ -1193,7 +1201,7 @@ var heatmapWidget = {
         const ts = d.getTime();
         const key = dateKeyOf(ts);
         const count = (_b = buckets.get(key)) != null ? _b : 0;
-        if (key === todayKey()) hlToday = count;
+        if (key === todayStr) hlToday = count;
         if (count > max) max = count;
         cells.push({ key, count, ts, month: d.getMonth() });
       }
@@ -1217,7 +1225,7 @@ var heatmapWidget = {
       for (const cellInfo of cells) {
         const c = el("span", `nh-heatmap-cell lv-${levelOf(cellInfo.count)}`, grid);
         const dt = new Date(cellInfo.ts);
-        c.title = `${dt.getMonth() + 1}月${dt.getDate()}日：${cellInfo.count} 个文件` + (cellInfo.key === todayKey() ? "（今天）" : "");
+        c.title = `${dt.getMonth() + 1}月${dt.getDate()}日：${cellInfo.count} 个文件` + (cellInfo.key === todayStr ? "（今天）" : "");
       }
       const min = el("span", "", legend);
       min.textContent = "少";
@@ -1228,6 +1236,8 @@ var heatmapWidget = {
     render();
     let raf = 0;
     const ro = new ResizeObserver(() => {
+      const cw = container.clientWidth;
+      if (cw <= 0 || Math.abs(cw - lastWidth) < 4) return;
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
@@ -1235,12 +1245,10 @@ var heatmapWidget = {
       });
     });
     ro.observe(container);
-    const unsub = ctx.store.on("settings", render);
     return {
       destroy() {
         ro.disconnect();
         if (raf) cancelAnimationFrame(raf);
-        unsub();
       },
       getHighlight: () => `近 ${hlWeeks} 周 · 今日 ${hlToday} 个文件`
     };
@@ -1303,6 +1311,8 @@ var ApiCache = class {
     this.app = app;
     this.pluginId = pluginId;
     this.entries = /* @__PURE__ */ new Map();
+    this.saveTimer = null;
+    this.dirty = false;
   }
   async load() {
     try {
@@ -1313,6 +1323,11 @@ var ApiCache = class {
     }
   }
   async save() {
+    this.dirty = false;
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     try {
       const obj = {};
       this.entries.forEach((v, k) => obj[k] = v);
@@ -1320,6 +1335,9 @@ var ApiCache = class {
     } catch (e) {
       console.warn("[module-homepage] cache save failed:", e);
     }
+  }
+  async flush() {
+    if (this.dirty) await this.save();
   }
   get(key, maxAgeMinutes) {
     const e = this.entries.get(key);
@@ -1335,7 +1353,12 @@ var ApiCache = class {
   }
   set(key, data) {
     this.entries.set(key, { at: Date.now(), data });
-    void this.save();
+    this.dirty = true;
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      void this.save();
+    }, 300);
   }
   filepath() {
     return `${this.app.vault.configDir}/plugins/${this.pluginId}/cache.json`;
@@ -1841,7 +1864,7 @@ var pomodoroWidget = {
       log[key] = ((_a = log[key]) != null ? _a : 0) + delta;
       const keys = Object.keys(log).sort();
       while (keys.length > 60) delete log[keys.shift()];
-      void ctx.plugin.saveSettings();
+      void ctx.plugin.saveSettings(true);
     }
     let hlToday = 0;
     function renderStat() {
@@ -2702,6 +2725,14 @@ var DashboardRoot = class _DashboardRoot {
       highlight.textContent = collapsed ? (_b = (_a2 = widget == null ? void 0 : widget.getHighlight) == null ? void 0 : _a2.call(widget, wide)) != null ? _b : "" : "";
     };
     apply();
+    if (collapsed && (widget == null ? void 0 : widget.getHighlight)) {
+      window.setTimeout(() => {
+        var _a2, _b;
+        if (host.isConnected && collapsed) {
+          highlight.textContent = (_b = (_a2 = widget.getHighlight) == null ? void 0 : _a2.call(widget, wide)) != null ? _b : "";
+        }
+      }, 350);
+    }
     head.addEventListener("click", (e) => {
       const t = e.target;
       if (t.closest("button, input, select, a")) return;
@@ -2718,18 +2749,32 @@ var EmptyStateManager = class {
     this.plugin = plugin;
     this.managed = /* @__PURE__ */ new Map();
     this.warnedConflict = false;
-    this.scheduleScan = debounce(() => this.scan(), 120);
+    this.unsubSettings = null;
+    this.initTimers = [];
+    this.active = false;
+    this.scheduleScan = debounce(() => {
+      if (this.active) this.scan();
+    }, 120);
   }
   activate() {
+    this.active = true;
     this.plugin.registerEvent(this.plugin.app.workspace.on("layout-change", this.scheduleScan));
     this.plugin.registerEvent(this.plugin.app.workspace.on("active-leaf-change", this.scheduleScan));
     this.plugin.registerEvent(this.plugin.app.workspace.on("css-change", this.scheduleScan));
     this.plugin.registerEvent(this.plugin.app.workspace.on("file-open", this.scheduleScan));
-    this.plugin.store.on("settings", () => this.scheduleScan());
-    setTimeout(() => this.scan(), 400);
-    setTimeout(() => this.scan(), 1500);
+    this.unsubSettings = this.plugin.store.on("settings", () => this.scheduleScan());
+    this.initTimers.push(
+      window.setTimeout(() => this.active && this.scan(), 400),
+      window.setTimeout(() => this.active && this.scan(), 1500)
+    );
   }
   deactivate() {
+    var _a;
+    this.active = false;
+    (_a = this.unsubSettings) == null ? void 0 : _a.call(this);
+    this.unsubSettings = null;
+    for (const id of this.initTimers) window.clearTimeout(id);
+    this.initTimers = [];
     for (const host of [...this.managed.keys()]) this.release(host);
     this.managed.clear();
   }
@@ -3430,7 +3475,9 @@ var ModuleHomepagePlugin = class extends import_obsidian21.Plugin {
     this.addSettingTab(new ModuleHomepageSettingTab(this.app, this));
   }
   onunload() {
+    var _a;
     this.emptyState.deactivate();
+    void ((_a = this.apiCache) == null ? void 0 : _a.flush());
   }
   async loadSettings() {
     const defaults = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -3470,9 +3517,9 @@ var ModuleHomepagePlugin = class extends import_obsidian21.Plugin {
       this.settings.apiCards.push(JSON.parse(JSON.stringify(DEFAULT_SETTINGS.apiCards[0])));
     }
   }
-  async saveSettings() {
+  async saveSettings(silent = false) {
     await this.saveData(this.settings);
-    this.store.emit("settings");
+    if (!silent) this.store.emit("settings");
   }
   openHomepage() {
     try {
